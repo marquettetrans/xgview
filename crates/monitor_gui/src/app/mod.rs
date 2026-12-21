@@ -3372,7 +3372,12 @@ impl XgViewApp {
         // rather than done to the channels, so they are parked the way a page
         // turn parks them, and the same diff brings back what the grid is
         // showing once the blank ends.
-        if self.scheduler.set_suspended(on) {
+        // MTC F10: a minimized window parks the wall the same way (mtc::minimize).
+        #[cfg(feature = "mtc")]
+        let parked = on || crate::mtc::minimize::tick(ctx, self.time);
+        #[cfg(not(feature = "mtc"))]
+        let parked = on;
+        if self.scheduler.set_suspended(parked) {
             self.needs_sync = true;
         }
         if self.blackout_on != on {
