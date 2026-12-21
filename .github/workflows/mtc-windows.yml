@@ -1,0 +1,93 @@
+# MTC fork: the Windows x64 build of the `mtc` branch (see CLAUDE.md, "Build").
+# Builds `--features mtc`, packs the zip with the upstream script, smoke-tests the
+# packaged viewer, and uploads the zip as an artifact.
+name: mtc-windows
+
+on:
+  push:
+    branches: [mtc]
+  pull_request:
+    branches: [mtc]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # vcpkg pinned so every build gets the same FFmpeg (9.1, avcodec-63, which is
+  # what ffmpeg-next 9 binds to). Bump deliberately, with a fresh cache key.
+  VCPKG_COMMIT: 0cd8f102740ded67d1f23db399054666f3b95c90
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 180
+    env:
+      VCPKG_ROOT: ${{ github.workspace }}\..\vcpkg
+      VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}\..\vcpkg-bincache
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: vcpkg at the pinned commit
+        shell: pwsh
+        run: |
+          git clone --quiet https://github.com/microsoft/vcpkg $env:VCPKG_ROOT
+          git -C $env:VCPKG_ROOT checkout --quiet $env:VCPKG_COMMIT
+          & "$env:VCPKG_ROOT\bootstrap-vcpkg.bat" -disableMetrics
+          New-Item -ItemType Directory -Force $env:VCPKG_DEFAULT_BINARY_CACHE | Out-Null
+
+      - name: Restore the FFmpeg build cache
+        uses: actions/cache@v6
+        with:
+          path: ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
+          key: vcpkg-ffmpeg-x64-windows-${{ env.VCPKG_COMMIT }}
+
+      - name: FFmpeg from vcpkg (slow only on the first run)
+        shell: pwsh
+        run: '& "$env:VCPKG_ROOT\vcpkg.exe" install ffmpeg:x64-windows --disable-metrics'
+
+      - name: libclang for bindgen
+        shell: pwsh
+        run: |
+          $llvm = 'C:\Program Files\LLVM\bin'
+          if (-not (Test-Path "$llvm\libclang.dll")) { choco install llvm --no-progress -y | Out-Null }
+          if (-not (Test-Path "$llvm\libclang.dll")) { throw "libclang.dll not found in $llvm" }
+          "LIBCLANG_PATH=$llvm" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Build (release, --features mtc)
+        shell: pwsh
+        run: |
+          rustc --version
+          cargo build --release --features mtc
+
+      - name: Package with the upstream script
+        shell: pwsh
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build-windows.ps1 -NoBuild
+
+      - name: Smoke test the packaged viewer
+        shell: pwsh
+        run: |
+          $zip = Get-ChildItem target\xgview-*-windows-*.zip | Select-Object -First 1
+          if (-not $zip) { throw 'no package zip' }
+          Expand-Archive -LiteralPath $zip.FullName -DestinationPath smoke -Force
+          Get-ChildItem smoke | Select-Object Name, Length | Format-Table -AutoSize | Out-String
+          & .\smoke\xgview.com -V
+          if ($LASTEXITCODE -ne 0) { throw "xgview.com -V exited $LASTEXITCODE" }
+          '{"version":1,"groups":[{"name":"smoke","layout":"2x2"}],"cameras":[{"id":"a","name":"A","host":"127.0.0.1","rtsp_main":"rtsp://127.0.0.1:1/x"}]}' |
+            Set-Content -Encoding utf8 smoke-config.json
+          & .\smoke\xgview.com --config smoke-config.json --print-schedule
+          if ($LASTEXITCODE -ne 0) { throw "--print-schedule exited $LASTEXITCODE" }
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: xgview-mtc-windows-x64
+          path: target/xgview-*-windows-*.zip
+          if-no-files-found: error
+          retention-days: 30

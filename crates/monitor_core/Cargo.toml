@@ -76,3 +76,7 @@ tempfile = "3"
 # thread pool in the shipped binary - the runtime there is built by
 # `monitor_gui`, which asks for `rt-multi-thread` itself.
 tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
+
+# MTC fork (see MTC-PATCHES.md). Off by default.
+[features]
+mtc = []

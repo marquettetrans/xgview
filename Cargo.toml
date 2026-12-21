@@ -116,3 +116,7 @@ lto = "thin"
 codegen-units = 1
 strip = true
 
+
+# MTC fork: one switch for every MTC module (see MTC-PATCHES.md). Off by default.
+[features]
+mtc = ["monitor_core/mtc", "monitor_gui/mtc"]

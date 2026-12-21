@@ -117,3 +117,7 @@ tracing-subscriber = { version = "0.3", default-features = false, features = ["f
 
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(juanz)'] }
+
+# MTC fork (see MTC-PATCHES.md). Off by default.
+[features]
+mtc = ["monitor_core/mtc"]
