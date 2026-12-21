@@ -43,7 +43,7 @@ The crew on the bridge, not IT. The brief: **make it very, very simple for the c
 
 ## Build
 
-- **CI is the build:** `.github/workflows/mtc-windows.yml` builds `cargo build --release --features mtc` on GitHub's Windows runner, with FFmpeg 9.1 from vcpkg at a pinned commit (cached after the first run) and libclang from the runner's LLVM, then packs the zip with `scripts\build-windows.ps1 -NoBuild` and uploads it as an artifact. Don't edit the upstream script.
+- **CI is the build:** `.github/workflows/mtc-windows.yml` builds `cargo build --release --features mtc` on GitHub's Windows runner, with FFmpeg 9.0.2 from vcpkg at a pinned commit (cached after the first run; 9.1 doesn't bind with the `ffmpeg-sys-next` 9.0.1 that 2.4.81 locks, see the workflow) and libclang from the runner's LLVM, then packs the zip with `scripts\build-windows.ps1 -NoBuild` and uploads it as an artifact. Don't edit the upstream script.
 - Locally, if needed: Rust at or above upstream's `rust-version`, `VCPKG_ROOT` with `ffmpeg:x64-windows`, and `LIBCLANG_PATH`.
 - Ship the same FFmpeg build upstream uses unless there's a reason not to. Check that its licence (LGPL or GPL) is acceptable before changing it.
 

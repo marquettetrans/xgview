@@ -18,9 +18,12 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  # vcpkg pinned so every build gets the same FFmpeg (9.1, avcodec-63, which is
-  # what ffmpeg-next 9 binds to). Bump deliberately, with a fresh cache key.
-  VCPKG_COMMIT: 0cd8f102740ded67d1f23db399054666f3b95c90
+  # vcpkg pinned so every build gets the same FFmpeg: 9.0.2 (avcodec-63), the
+  # last vcpkg port before 9.1. XGView 2.4.81 locks ffmpeg-sys-next 9.0.1, whose
+  # bindgen wrapper lacks the CUDA array types FFmpeg 9.1 added to
+  # hwcontext_cuda.h, so 9.1 fails to bind ("unknown type name 'CUarray'").
+  # Move to 9.1 only together with an upstream tag that locks ffmpeg-sys-next 9.1.
+  VCPKG_COMMIT: 964e107c112ca636c0314740bfc0fbec25122b47
   CARGO_TERM_COLOR: always
 
 jobs:
@@ -42,7 +45,8 @@ jobs:
           New-Item -ItemType Directory -Force $env:VCPKG_DEFAULT_BINARY_CACHE | Out-Null
 
       - name: Restore the FFmpeg build cache
-        uses: actions/cache@v6
+        id: ffmpeg-cache
+        uses: actions/cache/restore@v6
         with:
           path: ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
           key: vcpkg-ffmpeg-x64-windows-${{ env.VCPKG_COMMIT }}
@@ -50,6 +54,14 @@ jobs:
       - name: FFmpeg from vcpkg (slow only on the first run)
         shell: pwsh
         run: '& "$env:VCPKG_ROOT\vcpkg.exe" install ffmpeg:x64-windows --disable-metrics'
+
+      # Saved right away, so a later failing step never costs another FFmpeg build.
+      - name: Save the FFmpeg build cache
+        if: steps.ffmpeg-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
+          key: vcpkg-ffmpeg-x64-windows-${{ env.VCPKG_COMMIT }}
 
       - name: libclang for bindgen
         shell: pwsh
