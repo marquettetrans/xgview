@@ -11,7 +11,7 @@ This is Marquette Transportation's fork of `xhbl/xgview` (MIT), a Rust grid view
 
 ## Who this is for
 
-The crew on the bridge, not IT. The brief: **make it very, very simple for the crew.** The crew screen shows the grid, a layout switcher, a camera list, a snapshot button and a night-mode toggle, and nothing else. Settings sit behind the PIN; switching and editing layouts, snapshots and night mode never need it. When in doubt, leave a control out.
+The crew on the bridge, not IT. The brief: **make it very, very simple for the crew.** The crew screen shows the grid, a layout switcher, a camera list and a night-mode toggle, and nothing else. Settings sit behind the PIN; switching and editing layouts and night mode never need it. When in doubt, leave a control out.
 
 ## Hard rules for MTC changes
 
@@ -53,13 +53,13 @@ The crew on the bridge, not IT. The brief: **make it very, very simple for the c
 |---|---|---|---|
 | F1 | **Night mode:** black chrome, dim red labels, a video dimming slider (shader or overlay alpha), hotkey `N`, optional schedule built on `blackout.rs` | This round | Toggling costs < 1 % CPU. The setting persists. Readable at arm's length in a dark room. |
 | F2 | **Memory:** profile first. Candidate: scale to the tile's on-screen size before the RGBA conversion, re-scale on magnify or resize, cap pool depth | Later, if the pilot shows the viewer over budget | 12 sub-stream tiles under the agreed budget (target < 500 MB, down from ~934 MB), no visible quality loss, no added latency. Offer upstream. |
-| F3 | **Very simple crew screen:** under `mtc`, only the grid, layout switcher, camera list, snapshot and night toggle are visible; discovery, Frigate/Synology import, recordings/playback and settings are hidden or behind the PIN, and the PIN guards Settings only | This round | Hidden features can't be reached from the UI with `mtc` on; the crew can switch and edit layouts, take snapshots and toggle night mode without the PIN. Upstream behaviour unchanged with it off. |
+| F3 | **Very simple crew screen:** under `mtc`, only the grid, layout switcher, camera list and night toggle are visible; discovery, Frigate/Synology import, recordings/playback and settings are hidden or behind the PIN, and the PIN guards Settings only | This round | Hidden features can't be reached from the UI with `mtc` on; the crew can switch and edit layouts and toggle night mode without the PIN. Upstream behaviour unchanged with it off. |
 | F4 | **Branding:** "Lookout" window title and icon under `mtc` | Later (product name undecided) | Upstream branding unchanged with `mtc` off. |
 | F5 | **NVR status on tiles:** "Camera offline (NVR)" from the deployment agent's local status endpoint | Later, optional | Changes within 60 s of the camera dropping; the viewer is unaffected if the agent is down. |
 | F6 | **Sealed camera passwords:** `password` (and `mse_password`) stored DPAPI-sealed in `xgvconfig.json`, machine scope with an entropy constant, so the SYSTEM-run deployment can write it and the crew user's viewer can read it; clear-text values from older files are read and sealed on the next save | This round | No clear-text password in `xgvconfig.json`, `.prev`, `.bak`, exports or logs; a sealed config copied to another PC doesn't open there; upstream behaviour unchanged with `mtc` off. Offer upstream as an option. |
 | F7 | ~~Camera swap~~ | **Dropped**: stock click-and-drag is fine | n/a |
 | F8 | **Explicit Save:** layout changes are a draft until Save or Save as new layout; "Save changes?" on a switch; an unsaved draft is gone after a restart | Parked | A saved layout survives a restart and a re-provision; an unsaved one doesn't. |
-| F9 | **Snapshot of the main stream:** a button on each tile grabs one full-resolution frame from the main stream, even when the tile shows sub, saves `<vessel>_<camera>_<yyyyMMdd-HHmmss>.jpg` to `C:\Users\Public\Pictures\Lookout Snapshots` and copies it to the clipboard | This round | JPEG and clipboard copy ready within 3 s at main-stream resolution while the tile stays on sub; the file holds no URL or credentials. The vessel name comes from an `mtc` sub-object in the config. Offer upstream (without the MTC path and naming). |
+| F9 | ~~Snapshot of the main stream~~ | **Dropped**: not important for the crew | n/a |
 | F10 | **Pause when minimized:** after ~10 s minimized, suspend every channel through the path the blackout schedule uses (sessions closed, decoders and frame pools freed), then trim the working set (`SetProcessWorkingSetSize(-1, -1)` on Windows); on restore, resume the active group | This round | Within 15 s of minimizing: no RTSP sessions open, CPU near 0, private working set well below the streaming level (numbers in the PR). Pictures back within 5 s of restore. An Alt-Tab under 10 s drops nothing. Offer upstream. |
 
 ## Measuring
