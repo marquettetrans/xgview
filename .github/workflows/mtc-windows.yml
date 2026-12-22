@@ -95,7 +95,7 @@ jobs:
 
       - name: MTC module tests
         shell: pwsh
-        run: 'cargo test --release --features mtc -p monitor_gui --lib -- mtc::'
+        run: 'cargo test --release --features mtc -p monitor_core -p monitor_gui --lib -- mtc:: minimized'
 
       - name: Package with the upstream script
         shell: pwsh

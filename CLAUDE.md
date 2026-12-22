@@ -60,7 +60,7 @@ The crew on the bridge, not IT. The brief: **make it very, very simple for the c
 | F7 | ~~Camera swap~~ | **Dropped**: stock click-and-drag is fine | n/a |
 | F8 | **Explicit Save:** layout changes are a draft until Save or Save as new layout; "Save changes?" on a switch; an unsaved draft is gone after a restart | Parked | A saved layout survives a restart and a re-provision; an unsaved one doesn't. |
 | F9 | ~~Snapshot of the main stream~~ | **Dropped**: not important for the crew | n/a |
-| F10 | **Pause when minimized:** after ~10 s minimized, suspend every channel through the path the blackout schedule uses (sessions closed, decoders and frame pools freed), then trim the working set (`SetProcessWorkingSetSize(-1, -1)` on Windows); on restore, resume the active group | This round | Within 15 s of minimizing: no RTSP sessions open, CPU near 0, private working set well below the streaming level (numbers in the PR). Pictures back within 5 s of restore. An Alt-Tab under 10 s drops nothing. Offer upstream. |
+| F10 | **Pause when minimized:** a switch on the Display tab, `pause_when_minimized` (off by default; the deployment layer turns it on). After 10 s with every window minimized, suspend every channel through the path the blackout schedule uses, then trim the working set. Never while someone is listening to a magnified camera or talking to one; on restore, resume. The switch is the version offered upstream, only the trim is ours | This round | Within 15 s of minimizing: no RTSP sessions open, CPU near 0, private working set well below the streaming level (numbers in the PR). Pictures back within 5 s of restore. An Alt-Tab under 10 s drops nothing. Offer upstream. |
 
 ## Measuring
 
