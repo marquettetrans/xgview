@@ -9,6 +9,11 @@ on:
   pull_request:
     branches: [mtc]
   workflow_dispatch:
+    inputs:
+      ship:
+        description: Build the viewer for the vessels, with upstream's full release optimisation (slow)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -30,7 +35,21 @@ jobs:
   build:
     runs-on: windows-latest
     timeout-minutes: 180
+    # The viewer and the tests are separate compiles of the same code: side by
+    # side instead of one after the other.
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [viewer, tests]
+    name: ${{ matrix.part }}
     env:
+      # Upstream's release profile (thin LTO, one codegen unit) only for the viewer
+      # that ships, a manual run with `ship`. Everything else needs to know whether
+      # it works, and compiles in half the time without it. `mtc` uses the quick
+      # settings too, because pull requests reuse its compile cache only when the
+      # settings are the same.
+      CARGO_PROFILE_RELEASE_LTO: ${{ (inputs.ship && matrix.part == 'viewer') && 'thin' || 'off' }}
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: ${{ (inputs.ship && matrix.part == 'viewer') && '1' || '16' }}
       VCPKG_ROOT: ${{ github.workspace }}\..\vcpkg
     steps:
       - uses: actions/checkout@v7
@@ -71,7 +90,7 @@ jobs:
 
       # Saved right away, so a later failing step never costs another FFmpeg build.
       - name: Save the FFmpeg build cache
-        if: steps.ffmpeg.outputs.built == '1'
+        if: steps.ffmpeg.outputs.built == '1' && matrix.part == 'viewer'
         uses: actions/cache/save@v6
         with:
           path: ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
@@ -86,22 +105,28 @@ jobs:
           "LIBCLANG_PATH=$llvm" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
 
       - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.part }}
 
       - name: Build (release, --features mtc)
+        if: matrix.part == 'viewer'
         shell: pwsh
         run: |
           rustc --version
           cargo build --release --features mtc
 
       - name: MTC module tests
+        if: matrix.part == 'tests'
         shell: pwsh
         run: 'cargo test --release --features mtc -p monitor_core -p monitor_gui --lib -- mtc:: minimized'
 
       - name: Package with the upstream script
+        if: matrix.part == 'viewer'
         shell: pwsh
         run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build-windows.ps1 -NoBuild
 
       - name: Smoke test the packaged viewer
+        if: matrix.part == 'viewer'
         shell: pwsh
         run: |
           $zip = Get-ChildItem target\xgview-*-windows-*.zip | Select-Object -First 1
@@ -116,8 +141,9 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "--print-schedule exited $LASTEXITCODE" }
 
       - uses: actions/upload-artifact@v7
+        if: matrix.part == 'viewer'
         with:
-          name: xgview-mtc-windows-x64
+          name: ${{ inputs.ship && 'xgview-mtc-windows-x64-ship' || 'xgview-mtc-windows-x64' }}
           path: target/xgview-*-windows-*.zip
           if-no-files-found: error
           retention-days: 30
