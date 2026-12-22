@@ -355,7 +355,14 @@ pub(crate) const FULLSCREEN_ON_THE_BUILDER: bool = !cfg!(target_os = "android");
 /// Vulkan without being told to.
 #[cfg(windows)]
 fn wgpu_options() -> egui_wgpu::WgpuConfiguration {
+    // MTC F2: graphics memory in small blocks. The default hint is for speed and
+    // has the DirectX 12 allocator reserve 256 MB at a time, most of it never used.
+    let describe = egui_wgpu::WgpuSetupCreateNew::default().device_descriptor;
     let setup = egui_wgpu::WgpuSetupCreateNew {
+        device_descriptor: std::sync::Arc::new(move |adapter| egui_wgpu::wgpu::DeviceDescriptor {
+            memory_hints: egui_wgpu::wgpu::MemoryHints::MemoryUsage,
+            ..describe(adapter)
+        }),
         native_adapter_selector: Some(std::sync::Arc::new(select_adapter)),
         ..Default::default()
     };
