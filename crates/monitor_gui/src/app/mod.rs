@@ -3931,7 +3931,12 @@ impl eframe::App for XgViewApp {
         // one line covers both. A `.part` left behind is swept on the next
         // start; what this buys is the task being stopped while the process is
         // still whole.
-        if ctx.input(|input| input.viewport().close_requested()) {
+        // MTC F8: an unsaved layout is asked about before anything is let go of.
+        #[cfg(feature = "mtc")]
+        let held = self.mtc_hold_close(ctx);
+        #[cfg(not(feature = "mtc"))]
+        let held = false;
+        if ctx.input(|input| input.viewport().close_requested()) && !held {
             self.download.cancel();
             // The window memory is written while the process is still whole:
             // the platform's own exit runs no destructor here.
@@ -5645,7 +5650,12 @@ impl XgViewApp {
         #[cfg(target_os = "android")]
         crate::keyboard::drain(ctx);
 
-        if ctx.input(|input| input.viewport().close_requested()) {
+        // MTC F8: not while the question is up; see `update`.
+        #[cfg(feature = "mtc")]
+        let held = self.crew.holds_close();
+        #[cfg(not(feature = "mtc"))]
+        let held = false;
+        if ctx.input(|input| input.viewport().close_requested()) && !held {
             self.save_now();
             self.manager.shutdown();
             // The audio devices go here, on the thread that opened them and
@@ -5943,6 +5953,9 @@ impl XgViewApp {
             } else {
                 ctx.set_cursor_icon(egui::CursorIcon::None);
             }
+            // MTC F3: a way out of full screen for somebody with only a mouse.
+            #[cfg(feature = "mtc")]
+            self.mtc_leave_fullscreen_button(ctx);
         }
         // The same pointer door a secondary window gets: the band a bar sat
         // in is the way to ask for it back, and it has to be the pointer's
