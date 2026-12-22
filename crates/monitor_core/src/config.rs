@@ -953,6 +953,11 @@ pub struct AppConfig {
     /// the gate existed; see [`AccessConfig`].
     #[serde(default)]
     pub access: AccessConfig,
+    /// MTC F3: the crew screen, kept as it was written. Read through
+    /// `crate::mtc::crew`.
+    #[cfg(feature = "mtc")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mtc: Option<serde_json::Value>,
     pub cameras: Vec<CameraSource>,
 }
 
@@ -999,6 +1004,8 @@ impl Default for AppConfig {
             per_page_layouts: false,
             multi_window: false,
             access: AccessConfig::default(),
+            #[cfg(feature = "mtc")]
+            mtc: None,
             cameras: Vec::new(),
         }
     }

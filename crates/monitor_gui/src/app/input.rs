@@ -1048,6 +1048,10 @@ impl XgViewApp {
                 ("xgview-toolbar-band", top),
                 ("xgview-status-band", bottom),
             ] {
+                // MTC F3: no bottom bar, no band to press.
+                if band.height() < 1.0 {
+                    continue;
+                }
                 // The size is given, never left to the area's default: an
                 // area with none starts at `default_area_size` and is then
                 // constrained back onto the screen, which for the bottom band

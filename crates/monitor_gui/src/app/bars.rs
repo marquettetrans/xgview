@@ -499,6 +499,11 @@ impl XgViewApp {
             self.portrait_toolbar(ui);
             return;
         }
+        // MTC F3: the crew's bar, when the configuration lists its buttons.
+        #[cfg(feature = "mtc")]
+        if self.mtc_toolbar(ui) {
+            return;
+        }
         // The row is laid out for a television. A phone in landscape has less
         // room than that, and wrapping would cost the grid a row, so the bar
         // gives up text size instead: at the reference width and above nothing

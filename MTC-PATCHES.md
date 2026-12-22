@@ -11,6 +11,16 @@ Base: upstream tag `xgview-v2.4.81` (`8298009`).
 | `crates/monitor_gui/Cargo.toml` | new `[features]` table at the end | all | `mtc = ["monitor_core/mtc"]` |
 | `crates/monitor_gui/src/lib.rs` | module list, after `mic` | all | `#[cfg(feature = "mtc")] pub mod mtc;` |
 | `crates/monitor_gui/src/app/mod.rs` | `update_minimized_pause`, after its log line | F10 | `mtc::memory::pause_changed(paused)`: 3 s into a pause, the working set is trimmed. |
+| `crates/monitor_core/src/lib.rs` | module list, after `mse` | all | `#[cfg(feature = "mtc")] pub mod mtc;` |
+| `crates/monitor_core/src/config.rs` | `AppConfig` after `access`, and its `Default` | F3 | `mtc: Option<serde_json::Value>`: the section is kept raw, so no save drops a key this build does not know. |
+| `crates/monitor_gui/src/app/mod.rs` | module list after `layout_editor`; field `crew` after `persisted`, and in `new` | F3, F8 | `app::mtc` (`src/mtc/crew.rs`) has to be a child of `app` to reach its private state. |
+| `crates/monitor_gui/src/app/mod.rs` | `require_access`, after the no-PIN return | F3 | `mtc_no_pin`: layouts, magnifying and swapping can skip the PIN. |
+| `crates/monitor_gui/src/app/mod.rs` | `draw_chrome` | F3 | The bottom bar only when `mtc_status_bar`; otherwise an empty band. |
+| `crates/monitor_gui/src/app/screens.rs` | the bars of a secondary window | F3 | The same. |
+| `crates/monitor_gui/src/app/input.rs` | `paint_bar_bands` | F3 | A band without height is not claimed. |
+| `crates/monitor_gui/src/app/bars.rs` | `toolbar`, after the portrait check | F3 | `mtc_toolbar` draws the listed buttons instead. |
+| `crates/monitor_gui/src/app/persist.rs` | `save_now` | F8 | `mtc_on_disk` writes the saved layouts in place of a draft. |
+| `crates/monitor_gui/src/app/persist.rs` | applying an imported configuration, after `normalize` | F3, F8 | `mtc_reload` |
 
 ## Carried from an upstream pull request
 

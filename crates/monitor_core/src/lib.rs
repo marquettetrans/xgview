@@ -55,6 +55,9 @@ pub mod layout;
 pub mod mjpeg;
 pub mod model;
 pub mod mse;
+// MTC fork modules; see MTC-PATCHES.md.
+#[cfg(feature = "mtc")]
+pub mod mtc;
 pub mod pipeline;
 pub mod power;
 pub mod reboot;

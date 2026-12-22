@@ -130,7 +130,12 @@ impl XgViewApp {
             self.save_blocked_until = None;
             return;
         }
-        match self.config.save(&self.config_path) {
+        // MTC F8: a layout nobody saved stays out of the file.
+        #[cfg(feature = "mtc")]
+        let written = self.mtc_on_disk();
+        #[cfg(not(feature = "mtc"))]
+        let written = &self.config;
+        match written.save(&self.config_path) {
             Ok(()) => {
                 self.persisted = self.config.clone();
                 self.dirty = false;
@@ -677,6 +682,8 @@ impl XgViewApp {
             // those cameras and clamps the page - after the planner had run,
             // that would leave the two disagreeing about which channels live.
             self.config.normalize();
+            #[cfg(feature = "mtc")]
+            self.mtc_reload();
             let (layout, page, focus) = self.config.group().view(self.orientation.is_portrait());
             self.scheduler = Scheduler::new(layout, page, focus, self.config.enabled_count());
             // The document being imported carries its own advanced layout mode;
