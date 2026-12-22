@@ -3433,6 +3433,9 @@ impl XgViewApp {
         let paused = self.minimized.is_paused();
         if change != Change::None {
             tracing::info!(target: "xgview::gui", paused, "the pause while minimized changed");
+            // MTC F10: hand the memory back to the system as well.
+            #[cfg(feature = "mtc")]
+            crate::mtc::memory::pause_changed(paused);
         }
         // On every paused frame and on the one that ends it, not only on the
         // first: suspending is asynchronous, and a frame or a state still on its
