@@ -32,7 +32,6 @@ jobs:
     timeout-minutes: 180
     env:
       VCPKG_ROOT: ${{ github.workspace }}\..\vcpkg
-      VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}\..\vcpkg-bincache
     steps:
       - uses: actions/checkout@v7
 
@@ -42,26 +41,41 @@ jobs:
           git clone --quiet https://github.com/microsoft/vcpkg $env:VCPKG_ROOT
           git -C $env:VCPKG_ROOT checkout --quiet $env:VCPKG_COMMIT
           & "$env:VCPKG_ROOT\bootstrap-vcpkg.bat" -disableMetrics
-          New-Item -ItemType Directory -Force $env:VCPKG_DEFAULT_BINARY_CACHE | Out-Null
+          # actions/cache ignores a path containing '..' (with only a warning),
+          # so the binary cache gets a plain absolute one.
+          $cache = Join-Path $env:RUNNER_TEMP 'vcpkg-bincache'
+          New-Item -ItemType Directory -Force $cache | Out-Null
+          "VCPKG_DEFAULT_BINARY_CACHE=$cache" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
 
+      # The newest FFmpeg cache for this vcpkg commit. vcpkg hashes the compiler
+      # into each package's ABI, so a runner image update can make a cache stale:
+      # keys carry the run, and a stale cache is replaced, never reused forever.
       - name: Restore the FFmpeg build cache
-        id: ffmpeg-cache
         uses: actions/cache/restore@v6
         with:
           path: ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
-          key: vcpkg-ffmpeg-x64-windows-${{ env.VCPKG_COMMIT }}
+          key: vcpkg-ffmpeg-x64-windows-${{ env.VCPKG_COMMIT }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: vcpkg-ffmpeg-x64-windows-${{ env.VCPKG_COMMIT }}-
 
-      - name: FFmpeg from vcpkg (slow only on the first run)
+      - name: FFmpeg from vcpkg (slow only when the cache misses)
+        id: ffmpeg
         shell: pwsh
-        run: '& "$env:VCPKG_ROOT\vcpkg.exe" install ffmpeg:x64-windows --disable-metrics'
+        run: |
+          $zips = { @(Get-ChildItem -LiteralPath $env:VCPKG_DEFAULT_BINARY_CACHE -Recurse -File -Filter *.zip).Count }
+          $before = & $zips
+          & "$env:VCPKG_ROOT\vcpkg.exe" install ffmpeg:x64-windows --disable-metrics
+          if ($LASTEXITCODE -ne 0) { throw "vcpkg install exited $LASTEXITCODE" }
+          $after = & $zips
+          "vcpkg built $($after - $before) package(s); the binary cache holds $after"
+          "built=$([int]($after -gt $before))" | Out-File -Append -Encoding utf8 $env:GITHUB_OUTPUT
 
       # Saved right away, so a later failing step never costs another FFmpeg build.
       - name: Save the FFmpeg build cache
-        if: steps.ffmpeg-cache.outputs.cache-hit != 'true'
+        if: steps.ffmpeg.outputs.built == '1'
         uses: actions/cache/save@v6
         with:
           path: ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
-          key: vcpkg-ffmpeg-x64-windows-${{ env.VCPKG_COMMIT }}
+          key: vcpkg-ffmpeg-x64-windows-${{ env.VCPKG_COMMIT }}-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: libclang for bindgen
         shell: pwsh
