@@ -93,6 +93,10 @@ jobs:
           rustc --version
           cargo build --release --features mtc
 
+      - name: MTC module tests
+        shell: pwsh
+        run: 'cargo test --release --features mtc -p monitor_gui --lib -- mtc::'
+
       - name: Package with the upstream script
         shell: pwsh
         run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build-windows.ps1 -NoBuild

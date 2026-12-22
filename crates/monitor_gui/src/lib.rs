@@ -49,6 +49,9 @@ pub mod media_evdev;
 #[cfg(any(windows, target_os = "macos"))]
 pub mod media_souvlaki;
 pub mod mic;
+// MTC fork modules; see MTC-PATCHES.md.
+#[cfg(feature = "mtc")]
+pub mod mtc;
 pub mod nav;
 pub mod theme;
 pub mod tilebar;
