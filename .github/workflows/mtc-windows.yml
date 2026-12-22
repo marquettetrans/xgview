@@ -1,0 +1,127 @@
+# MTC fork: the Windows x64 build of the `mtc` branch (see CLAUDE.md, "Build").
+# Builds `--features mtc`, packs the zip with the upstream script, smoke-tests the
+# packaged viewer, and uploads the zip as an artifact.
+name: mtc-windows
+
+on:
+  push:
+    branches: [mtc]
+  pull_request:
+    branches: [mtc]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # vcpkg pinned so every build gets the same FFmpeg: 9.0.2 (avcodec-63), the
+  # last vcpkg port before 9.1. XGView 2.4.81 locks ffmpeg-sys-next 9.0.1, whose
+  # bindgen wrapper lacks the CUDA array types FFmpeg 9.1 added to
+  # hwcontext_cuda.h, so 9.1 fails to bind ("unknown type name 'CUarray'").
+  # Move to 9.1 only together with an upstream tag that locks ffmpeg-sys-next 9.1.
+  VCPKG_COMMIT: 964e107c112ca636c0314740bfc0fbec25122b47
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 180
+    env:
+      VCPKG_ROOT: ${{ github.workspace }}\..\vcpkg
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: vcpkg at the pinned commit
+        shell: pwsh
+        run: |
+          git clone --quiet https://github.com/microsoft/vcpkg $env:VCPKG_ROOT
+          git -C $env:VCPKG_ROOT checkout --quiet $env:VCPKG_COMMIT
+          & "$env:VCPKG_ROOT\bootstrap-vcpkg.bat" -disableMetrics
+          # actions/cache ignores a path containing '..' (with only a warning),
+          # so the binary cache gets a plain absolute one.
+          $cache = Join-Path $env:RUNNER_TEMP 'vcpkg-bincache'
+          New-Item -ItemType Directory -Force $cache | Out-Null
+          "VCPKG_DEFAULT_BINARY_CACHE=$cache" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+
+      # The newest FFmpeg cache for this vcpkg commit. vcpkg hashes the compiler
+      # into each package's ABI, so a runner image update can make a cache stale:
+      # keys carry the run, and a stale cache is replaced, never reused forever.
+      - name: Restore the FFmpeg build cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
+          key: vcpkg-ffmpeg-x64-windows-${{ env.VCPKG_COMMIT }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: vcpkg-ffmpeg-x64-windows-${{ env.VCPKG_COMMIT }}-
+
+      - name: FFmpeg from vcpkg (slow only when the cache misses)
+        id: ffmpeg
+        shell: pwsh
+        run: |
+          $zips = { @(Get-ChildItem -LiteralPath $env:VCPKG_DEFAULT_BINARY_CACHE -Recurse -File -Filter *.zip).Count }
+          $before = & $zips
+          & "$env:VCPKG_ROOT\vcpkg.exe" install ffmpeg:x64-windows --disable-metrics
+          if ($LASTEXITCODE -ne 0) { throw "vcpkg install exited $LASTEXITCODE" }
+          $after = & $zips
+          "vcpkg built $($after - $before) package(s); the binary cache holds $after"
+          "built=$([int]($after -gt $before))" | Out-File -Append -Encoding utf8 $env:GITHUB_OUTPUT
+
+      # Saved right away, so a later failing step never costs another FFmpeg build.
+      - name: Save the FFmpeg build cache
+        if: steps.ffmpeg.outputs.built == '1'
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
+          key: vcpkg-ffmpeg-x64-windows-${{ env.VCPKG_COMMIT }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: libclang for bindgen
+        shell: pwsh
+        run: |
+          $llvm = 'C:\Program Files\LLVM\bin'
+          if (-not (Test-Path "$llvm\libclang.dll")) { choco install llvm --no-progress -y | Out-Null }
+          if (-not (Test-Path "$llvm\libclang.dll")) { throw "libclang.dll not found in $llvm" }
+          "LIBCLANG_PATH=$llvm" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Build (release)
+        shell: pwsh
+        run: cargo build --release
+
+      - name: Upstream tests (core, gui, i18n)
+        shell: pwsh
+        run: cargo test --release --no-fail-fast -p monitor_core -p monitor_gui -p monitor_i18n
+
+      - name: Clippy
+        if: always()
+        continue-on-error: true
+        shell: pwsh
+        run: cargo clippy --release -p monitor_core -p monitor_gui -p monitor_i18n -- -D warnings
+
+      - name: Package with the upstream script
+        shell: pwsh
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build-windows.ps1 -NoBuild
+
+      - name: Smoke test the packaged viewer
+        shell: pwsh
+        run: |
+          $zip = Get-ChildItem target\xgview-*-windows-*.zip | Select-Object -First 1
+          if (-not $zip) { throw 'no package zip' }
+          Expand-Archive -LiteralPath $zip.FullName -DestinationPath smoke -Force
+          Get-ChildItem smoke | Select-Object Name, Length | Format-Table -AutoSize | Out-String
+          & .\smoke\xgview.com -V
+          if ($LASTEXITCODE -ne 0) { throw "xgview.com -V exited $LASTEXITCODE" }
+          '{"version":1,"groups":[{"name":"smoke","layout":"2x2"}],"cameras":[{"id":"a","name":"A","host":"127.0.0.1","rtsp_main":"rtsp://127.0.0.1:1/x"}]}' |
+            Set-Content -Encoding utf8 smoke-config.json
+          & .\smoke\xgview.com --config smoke-config.json --print-schedule
+          if ($LASTEXITCODE -ne 0) { throw "--print-schedule exited $LASTEXITCODE" }
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: xgview-upstream-pause-windows-x64
+          path: target/xgview-*-windows-*.zip
+          if-no-files-found: error
+          retention-days: 30
