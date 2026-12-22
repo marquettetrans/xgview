@@ -1863,19 +1863,30 @@ impl XgViewApp {
                     // page this window is showing. Only the paint: the author
                     // link is a control of the wall alone, so it is neither
                     // registered with this window's ring nor given a click.
-                    let status = egui::TopBottomPanel::bottom(egui::Id::new((
-                        "xgview-window-status",
-                        window.id,
-                    )))
-                    .show(child, |ui| {
-                        let borrowed = self.borrow_view(&mut window);
-                        self.paint_status_bar(ui);
-                        self.return_view(&mut window, borrowed);
-                    });
+                    // MTC F3: gone with the wall's own; see `draw_chrome`.
+                    #[cfg(feature = "mtc")]
+                    let status_bar = self.mtc_status_bar();
+                    #[cfg(not(feature = "mtc"))]
+                    let status_bar = true;
+                    let status = if status_bar {
+                        egui::TopBottomPanel::bottom(egui::Id::new((
+                            "xgview-window-status",
+                            window.id,
+                        )))
+                        .show(child, |ui| {
+                            let borrowed = self.borrow_view(&mut window);
+                            self.paint_status_bar(ui);
+                            self.return_view(&mut window, borrowed);
+                        })
+                        .response
+                        .rect
+                    } else {
+                        Rect::from_min_max(child.screen_rect().left_bottom(), child.screen_rect().max)
+                    };
                     // Kept past the frames the bars are gone: the band they
                     // occupied is the pointer's way of asking them back, the
                     // same door the wall keeps in `chrome.bars`.
-                    window.bars = Some((toolbar.response.rect, status.response.rect));
+                    window.bars = Some((toolbar.response.rect, status));
                 }
                 egui::CentralPanel::default()
                     .frame(egui::Frame::default().fill(theme::BACKGROUND))

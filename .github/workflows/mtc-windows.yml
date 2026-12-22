@@ -115,10 +115,10 @@ jobs:
           rustc --version
           cargo build --release --features mtc
 
-      - name: MTC module tests
+      - name: Tests (upstream's and MTC's, with the mtc feature)
         if: matrix.part == 'tests'
         shell: pwsh
-        run: 'cargo test --release --features mtc -p monitor_core -p monitor_gui --lib -- mtc:: minimized'
+        run: 'cargo test --release --no-fail-fast --features mtc -p monitor_core -p monitor_gui -p monitor_i18n'
 
       - name: Package with the upstream script
         if: matrix.part == 'viewer'

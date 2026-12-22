@@ -1397,6 +1397,9 @@ pub struct XgViewApp {
     config: AppConfig,
     /// Last configuration written to disk, used to avoid useless writes.
     persisted: AppConfig,
+    /// MTC F3/F8: the crew screen and the layouts as last saved.
+    #[cfg(feature = "mtc")]
+    crew: mtc::CrewState,
     config_path: PathBuf,
     scheduler: Scheduler,
     manager: ChannelManager,
@@ -2212,6 +2215,10 @@ mod file_picker;
 mod input;
 mod layout_editor;
 use layout_editor::EditorState;
+// MTC F3/F8. A child of `app` for its private state; see MTC-PATCHES.md.
+#[cfg(feature = "mtc")]
+#[path = "../mtc/crew.rs"]
+mod mtc;
 mod paging;
 mod persist;
 #[cfg(target_os = "android")]
@@ -2557,6 +2564,8 @@ impl XgViewApp {
         };
         let mut app = Self {
             persisted: config.clone(),
+            #[cfg(feature = "mtc")]
+            crew: mtc::CrewState::new(&config),
             config,
             config_path,
             scheduler,
@@ -4593,6 +4602,12 @@ impl XgViewApp {
         if self.config.access.pin.is_none() {
             return true;
         }
+        // MTC F3: what the crew may do without the PIN. Before `touched`, so it
+        // never keeps an open session alive.
+        #[cfg(feature = "mtc")]
+        if self.mtc_no_pin(&intent) {
+            return true;
+        }
         let timeout = Duration::from_secs(u64::from(self.config.access.timeout_minutes) * 60);
         let now = Instant::now();
         if self.access.authorized(timeout, now) {
@@ -5896,11 +5911,23 @@ impl XgViewApp {
         let bars = self.chrome_visible();
         if bars {
             let toolbar = egui::TopBottomPanel::top("xgview-toolbar").show(ctx, |ui| self.toolbar(ui));
-            let status = egui::TopBottomPanel::bottom("xgview-status").show(ctx, |ui| self.status_bar(ui));
+            // MTC F3: the crew screen may have no bottom bar. Its band is then an
+            // empty one along the edge: with none at all full screen would never
+            // hide the top bar.
+            #[cfg(feature = "mtc")]
+            let status_bar = self.mtc_status_bar();
+            #[cfg(not(feature = "mtc"))]
+            let status_bar = true;
+            let status = if status_bar {
+                egui::TopBottomPanel::bottom("xgview-status").show(ctx, |ui| self.status_bar(ui)).response.rect
+            } else {
+                self.status_author = None;
+                Rect::from_min_max(ctx.screen_rect().left_bottom(), ctx.screen_rect().max)
+            };
             // Kept past this frame, when the bars are gone: the band a bar
             // occupies is the pointer's way of asking for it back. See
             // `Chrome::bars`.
-            self.chrome.bars = Some((toolbar.response.rect, status.response.rect));
+            self.chrome.bars = Some((toolbar.response.rect, status));
         } else {
             // The bar is gone, and with it anything it could hand the remote's
             // focus to: keeping the list would point the focus at a control
