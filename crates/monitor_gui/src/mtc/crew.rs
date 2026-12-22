@@ -10,10 +10,22 @@ use monitor_core::mtc::crew::{Button, CrewUi, Free, SavedLayouts};
 
 use super::*;
 
+/// How long the way out of full screen stays up after the mouse last moved.
+const LEAVE_FULLSCREEN_SECS: f64 = 3.0;
+
 /// The crew screen of this run.
 pub(super) struct CrewState {
     ui: CrewUi,
     saved: SavedLayouts,
+    /// The window is closing and the question about an unsaved layout is up.
+    asking: bool,
+    /// Whether this frame's close request is held back. One answer for the whole
+    /// frame, read by both places that act on a close.
+    held: bool,
+    /// That question has been answered: the next close request goes through.
+    answered: bool,
+    /// When the mouse last moved in full screen, on the frame clock.
+    pointer_moved: Option<f64>,
 }
 
 impl CrewState {
@@ -22,8 +34,27 @@ impl CrewState {
         if !skipped.is_empty() {
             tracing::warn!(target: "xgview::mtc", ?skipped, "crew screen settings this build does not know");
         }
-        Self { ui, saved: SavedLayouts::of(config) }
+        Self {
+            ui,
+            saved: SavedLayouts::of(config),
+            asking: false,
+            held: false,
+            answered: false,
+            pointer_moved: None,
+        }
     }
+
+    pub(super) fn holds_close(&self) -> bool {
+        self.held
+    }
+}
+
+/// What the question about an unsaved layout was answered with.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Closing {
+    Save,
+    Discard,
+    Stay,
 }
 
 /// The function of the crew's list a protected action belongs to, or `None` for
@@ -86,6 +117,114 @@ impl XgViewApp {
         if !self.dirty {
             self.flash("Layout saved", ToastKind::Info);
         }
+    }
+
+    /// Stands between a close request and the end of the program while a layout is
+    /// unsaved. Returns whether the program has to stay up for now.
+    ///
+    /// Run at the top of the frame: the two places that act on a close request
+    /// stop the cameras, and must not run before the question is answered.
+    pub(super) fn mtc_hold_close(&mut self, ctx: &egui::Context) -> bool {
+        self.crew.held = self.mtc_ask_before_closing(ctx);
+        self.crew.held
+    }
+
+    fn mtc_ask_before_closing(&mut self, ctx: &egui::Context) -> bool {
+        if ctx.input(|input| input.viewport().close_requested()) && !self.crew.answered {
+            if !self.mtc_layout_is_draft() {
+                return false;
+            }
+            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            if !self.crew.asking {
+                self.crew.asking = true;
+                // Closed from the taskbar: the question has to be seen.
+                ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
+                ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+            }
+        }
+        if !self.crew.asking {
+            return false;
+        }
+        if let Some(answer) = Self::mtc_ask_about_layout(ctx) {
+            self.crew.asking = false;
+            if answer == Closing::Save {
+                self.mtc_save_layout();
+            }
+            // A layout that could not be written has said so on screen. Closing
+            // now would lose it after the viewer asked for it to be kept.
+            let kept = answer == Closing::Save && !self.dirty;
+            if kept || answer == Closing::Discard {
+                self.crew.answered = true;
+                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            }
+        }
+        // Nothing behind the question may act on this frame's input. The buttons
+        // above have already been answered by it.
+        ctx.input_mut(|input| input.events.clear());
+        ctx.request_repaint();
+        true
+    }
+
+    fn mtc_ask_about_layout(ctx: &egui::Context) -> Option<Closing> {
+        let mut answer = None;
+        egui::Modal::new(Id::new("mtc-unsaved-layout")).show(ctx, |ui| {
+            ui.set_width(340.0);
+            ui.heading("Save this layout?");
+            ui.add_space(theme::space::S);
+            ui.label("You changed the layout. If you don't save it, the last saved one comes back next time.");
+            ui.add_space(theme::space::S * 2.0);
+            ui.horizontal(|ui| {
+                for (text, closing) in [
+                    ("Save and close", Closing::Save),
+                    ("Close without saving", Closing::Discard),
+                    ("Cancel", Closing::Stay),
+                ] {
+                    if ui.button(text).clicked() {
+                        answer = Some(closing);
+                    }
+                }
+            });
+        });
+        ctx.input(|input| {
+            if input.key_pressed(Key::Escape) {
+                answer = Some(Closing::Stay);
+            }
+        });
+        answer
+    }
+
+    /// In full screen the bar goes away and a mouse alone could not find it
+    /// again. Moving the mouse shows this button over the picture instead; it
+    /// takes no room, so the cameras do not move.
+    pub(super) fn mtc_leave_fullscreen_button(&mut self, ctx: &egui::Context) {
+        if !self.fullscreen || self.crew.ui.toolbar.is_none() {
+            self.crew.pointer_moved = None;
+            return;
+        }
+        if ctx.input(|input| input.pointer.is_moving()) {
+            self.crew.pointer_moved = Some(self.time);
+        }
+        let shown = self.crew.pointer_moved.is_some_and(|at| self.time - at < LEAVE_FULLSCREEN_SECS);
+        if !shown {
+            return;
+        }
+        let button = egui::Area::new(Id::new("mtc-leave-fullscreen"))
+            .order(egui::Order::Foreground)
+            .anchor(Align2::RIGHT_TOP, vec2(-12.0, 12.0))
+            .show(ctx, |ui| {
+                ui.add(egui::Button::new(RichText::new("Leave full screen").size(16.0)).min_size(vec2(150.0, 36.0)))
+            })
+            .inner;
+        if button.contains_pointer() {
+            // Resting on it is about to press it.
+            self.crew.pointer_moved = Some(self.time);
+            ctx.set_cursor_icon(egui::CursorIcon::PointingHand);
+        }
+        if button.clicked() {
+            self.crew.pointer_moved = None;
+            self.set_fullscreen(ctx, false);
+        }
+        ctx.request_repaint_after(Duration::from_millis(200));
     }
 
     /// Draws the crew's bar in place of the stock one. Returns whether it did.
